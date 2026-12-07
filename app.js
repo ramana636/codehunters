@@ -2,7 +2,7 @@
   "use strict";
 
   // =========================================================================
-  // 1. Core Game Logic (Faithful port of CodeHunter.py)
+  // 1. Core Game Logic (Faithful to CodeHunter.py)
   // =========================================================================
 
   function generateSecret() {
@@ -18,22 +18,18 @@
     let correctDigits = 0;
     let correctPositions = 0;
     for (let i = 0; i < 4; i++) {
-      if (secret.includes(guess[i])) {
-        correctDigits++;
-      }
-      if (guess[i] === secret[i]) {
-        correctPositions++;
-      }
+      if (secret.includes(guess[i])) correctDigits++;
+      if (guess[i] === secret[i]) correctPositions++;
     }
     return { correctDigits, correctPositions };
   }
 
   function getAgentRank(attempts) {
-    if (attempts <= 2) return "Mythic Ghost";
-    if (attempts <= 4) return "Master";
-    if (attempts <= 6) return "Code Hunter";
-    if (attempts <= 9) return "Vault Breaker";
-    return "Sleuth";
+    if (attempts <= 2) return "Psychic";
+    if (attempts <= 4) return "Mastermind";
+    if (attempts <= 6) return "Sharp Sleuth";
+    if (attempts <= 9) return "Code Breaker";
+    return "Persistent";
   }
 
   function formatTime(totalSeconds) {
@@ -43,10 +39,29 @@
   }
 
   // =========================================================================
-  // 2. Application State & Persistence
+  // 2. State, Theme & Persistence
   // =========================================================================
 
   const STATS_KEY = "codehunter_stats_v1";
+  const THEME_KEY = "codehunter_theme_v1";
+
+  const MODE_META = {
+    classic: {
+      index: 0,
+      label: "Classic",
+      desc: "The faithful <code>CodeHunter.py</code> experience — take your time and deduce at your own pace.",
+    },
+    blitz: {
+      index: 1,
+      label: "90s Sprint",
+      desc: "Race a 90-second countdown! Quick instincts and sharp elimination win the round.",
+    },
+    master: {
+      index: 2,
+      label: "7-Shot Heist",
+      desc: "You only get 7 attempts to crack the combination — make every clue count.",
+    },
+  };
 
   function loadStats() {
     try {
@@ -61,11 +76,14 @@
   }
 
   const state = {
-    view: "lobby", // 'lobby' | 'game'
-    mode: "classic", // 'classic' | 'blitz' | 'master'
+    view: "lobby",
+    transitioning: false,
+    mode: "classic",
+    theme: localStorage.getItem(THEME_KEY) || "dark",
     secret: "",
-    currentGuess: [],
-    attempts: [], // [{ guess, correctDigits, correctPositions }]
+    slots: ["", "", "", ""],
+    activeSlot: 0,
+    attempts: [],
     locked: false,
     elapsedSeconds: 0,
     blitzRemaining: 90,
@@ -86,6 +104,9 @@
     brandHome: $("#brand-home"),
     hudStreak: $("#hud-streak"),
     hudBest: $("#hud-best"),
+    btnTheme: $("#btn-theme"),
+    iconSun: $("#icon-sun"),
+    iconMoon: $("#icon-moon"),
     btnSound: $("#btn-sound"),
     iconSoundOn: $("#icon-sound-on"),
     iconSoundOff: $("#icon-sound-off"),
@@ -93,14 +114,17 @@
     btnLobbyRules: $("#btn-lobby-rules"),
     btnStats: $("#btn-stats"),
     btnStartGame: $("#btn-start-game"),
-    modeCards: $$(".mode-card"),
+    modeSlider: $("#mode-slider"),
+    modeButtons: $$("#mode-segmented .seg-btn"),
+    modeDescription: $("#mode-description"),
     activeModePill: $("#active-mode-pill"),
     attemptCount: $("#game-attempt-count"),
     attemptCap: $("#game-attempt-cap"),
     gameTimer: $("#game-timer"),
+    companionBar: $("#companion-bar"),
     bannerText: $("#banner-text"),
     cipherSlots: $("#cipher-slots"),
-    slots: $$("#cipher-slots .slot"),
+    slotButtons: $$("#cipher-slots .slot"),
     gameToast: $("#game-toast"),
     keypadButtons: $$("#keypad .key-btn"),
     btnClear: $("#btn-clear"),
@@ -134,11 +158,19 @@
   };
 
   // =========================================================================
-  // 4. UI Rendering & Helpers
+  // 4. Theme, Companion & Rendering Helpers
   // =========================================================================
 
-  let toastTimer = null;
+  function applyTheme(theme) {
+    state.theme = theme;
+    document.documentElement.setAttribute("data-theme", theme);
+    localStorage.setItem(THEME_KEY, theme);
+    const isLight = theme === "light";
+    els.iconSun.classList.toggle("hidden", !isLight);
+    els.iconMoon.classList.toggle("hidden", isLight);
+  }
 
+  let toastTimer = null;
   function showToast(msg, type = "error") {
     clearTimeout(toastTimer);
     els.gameToast.textContent = msg;
@@ -146,6 +178,11 @@
     toastTimer = setTimeout(() => {
       els.gameToast.classList.remove("show");
     }, 2400);
+  }
+
+  function setCompanion(text, mood = "curious") {
+    els.companionBar.dataset.mood = mood;
+    els.bannerText.textContent = text;
   }
 
   function shakeSlots() {
@@ -173,29 +210,56 @@
     els.iconSoundOff.classList.toggle("hidden", !muted);
   }
 
+  function selectMode(mode) {
+    state.mode = mode;
+    const meta = MODE_META[mode];
+    els.modeButtons.forEach((btn) => {
+      const isSelected = btn.dataset.mode === mode;
+      btn.classList.toggle("active", isSelected);
+      btn.setAttribute("aria-checked", String(isSelected));
+    });
+    els.modeSlider.style.transform = `translateX(${meta.index * 100}%)`;
+    els.modeDescription.innerHTML = meta.desc;
+  }
+
+  function isGuessComplete() {
+    return state.slots.every((d) => d !== "");
+  }
+
+  function findNextOpenSlot(startFrom) {
+    for (let i = startFrom + 1; i < 4; i++) {
+      if (state.slots[i] === "") return i;
+    }
+    for (let i = 0; i < 4; i++) {
+      if (state.slots[i] === "") return i;
+    }
+    return Math.min(3, startFrom + 1);
+  }
+
   function renderSlots(popIndex = -1) {
-    els.slots.forEach((slot, idx) => {
-      const val = state.currentGuess[idx] || "";
-      const charEl = slot.querySelector(".slot-char");
+    els.slotButtons.forEach((slotEl, idx) => {
+      const val = state.slots[idx];
+      const charEl = slotEl.querySelector(".slot-char");
       charEl.textContent = val;
 
-      slot.classList.toggle("filled", Boolean(val));
-      slot.classList.toggle("active", idx === state.currentGuess.length && !state.locked);
+      slotEl.classList.toggle("filled", Boolean(val));
+      slotEl.classList.toggle("active", idx === state.activeSlot && !state.locked);
 
-      slot.classList.remove("pop");
+      slotEl.classList.remove("pop");
       if (idx === popIndex) {
-        void slot.offsetWidth;
-        slot.classList.add("pop");
+        void slotEl.offsetWidth;
+        slotEl.classList.add("pop");
       }
     });
 
-    // Disable keypad digits already in the current guess
+    // Disable digits already placed in another slot (unless active slot already holds it)
     els.keypadButtons.forEach((btn) => {
       const d = btn.dataset.digit;
-      btn.disabled = state.locked || state.currentGuess.includes(d) || state.currentGuess.length >= 4;
+      const usedElsewhere = state.slots.some((val, i) => val === d && i !== state.activeSlot);
+      btn.disabled = state.locked || usedElsewhere;
     });
 
-    els.btnSubmit.disabled = state.locked || state.currentGuess.length !== 4;
+    els.btnSubmit.disabled = state.locked || !isGuessComplete();
   }
 
   function renderTimer() {
@@ -211,11 +275,7 @@
   function renderAttemptHeader() {
     const nextNum = state.attempts.length + 1;
     els.attemptCount.textContent = String(state.locked ? state.attempts.length : nextNum);
-    if (state.mode === "master") {
-      els.attemptCap.classList.remove("hidden");
-    } else {
-      els.attemptCap.classList.add("hidden");
-    }
+    els.attemptCap.classList.toggle("hidden", state.mode !== "master");
   }
 
   function makePips(count, colorClass) {
@@ -230,8 +290,10 @@
   function appendAttemptRow(entry, index, isWin) {
     els.logEmpty.classList.add("hidden");
 
-    const row = document.createElement("div");
+    const row = document.createElement("button");
+    row.type = "button";
     row.className = `attempt-row${isWin ? " is-win" : ""}`;
+    row.title = "Click to copy these digits into your slots";
 
     const digitsHtml = entry.guess
       .split("")
@@ -242,20 +304,28 @@
       <span class="attempt-num">#${String(index).padStart(2, "0")}</span>
       <div class="attempt-digits">${digitsHtml}</div>
       <div class="attempt-signals">
-        <div class="signal-box digits" title="Correct digits in the secret">
-          <span class="signal-lbl">DIGITS</span>
+        <div class="signal-box digits" title="Digits that appear anywhere in the secret">
+          <span class="signal-lbl">Digits</span>
           <span class="signal-val">${entry.correctDigits}</span>
           ${makePips(entry.correctDigits, "on-cyan")}
         </div>
-        <div class="signal-box positions" title="Correct digits in the exact right position">
-          <span class="signal-lbl">POS</span>
+        <div class="signal-box positions" title="Digits in the exact right position">
+          <span class="signal-lbl">Exact</span>
           <span class="signal-val">${entry.correctPositions}</span>
           ${makePips(entry.correctPositions, "on-emerald")}
         </div>
       </div>
     `;
 
-    // Prepend newest attempt at the top for effortless scanning
+    row.addEventListener("click", () => {
+      if (state.locked) return;
+      state.slots = entry.guess.split("");
+      state.activeSlot = 3;
+      window.soundFX.keyTap(2);
+      renderSlots(0);
+      showToast(`Copied ${entry.guess} into your slots`, "info");
+    });
+
     els.attemptLog.prepend(row);
   }
 
@@ -266,7 +336,7 @@
   }
 
   // =========================================================================
-  // 5. Game Lifecycle & Transitions
+  // 5. Smooth View Transitions & Lifecycle
   // =========================================================================
 
   function stopTimer() {
@@ -286,7 +356,7 @@
         state.blitzRemaining = Math.max(0, state.blitzRemaining - 1);
         renderTimer();
         if (state.blitzRemaining === 0) {
-          finishGame(false, "Security Lockdown! Time expired.");
+          finishGame(false, "Time's up! The vault locked down.");
         }
       } else {
         renderTimer();
@@ -295,37 +365,50 @@
   }
 
   function switchView(target) {
-    state.view = target;
+    if (state.view === target || state.transitioning) return;
+    state.transitioning = true;
+
     els.modalRules.classList.add("hidden");
     els.modalStats.classList.add("hidden");
     if (target === "lobby") {
       stopTimer();
       els.modalEndgame.classList.add("hidden");
-      els.viewGame.classList.add("hidden");
-      els.viewLobby.classList.remove("hidden");
-    } else {
-      els.viewLobby.classList.add("hidden");
-      els.viewGame.classList.remove("hidden");
     }
+
+    const outgoing = target === "lobby" ? els.viewGame : els.viewLobby;
+    const incoming = target === "lobby" ? els.viewLobby : els.viewGame;
+
+    outgoing.classList.remove("is-visible");
+    outgoing.classList.add("is-leaving");
+
+    setTimeout(() => {
+      outgoing.classList.add("hidden");
+      outgoing.classList.remove("is-leaving");
+
+      incoming.classList.remove("hidden");
+      incoming.classList.add("is-entering");
+      void incoming.offsetWidth;
+
+      incoming.classList.remove("is-entering");
+      incoming.classList.add("is-visible");
+
+      state.view = target;
+      state.transitioning = false;
+    }, 240);
   }
 
   function startNewMission() {
     state.secret = generateSecret();
-    state.currentGuess = [];
+    state.slots = ["", "", "", ""];
+    state.activeSlot = 0;
     state.attempts = [];
     state.locked = false;
     state.elapsedSeconds = 0;
     state.blitzRemaining = 90;
 
-    const modeLabels = {
-      classic: "CLASSIC HUNTER",
-      blitz: "CYBER BLITZ · 90S",
-      master: "7-SHOT HEIST",
-    };
-    els.activeModePill.textContent = modeLabels[state.mode];
-    els.bannerText.textContent = "Enter 4 unique digits (1–9) to probe the lock";
+    els.activeModePill.textContent = MODE_META[state.mode].label;
+    setCompanion("Pick 4 unique digits between 1 and 9 — let's see what we find!", "curious");
 
-    // Clear previous log rows
     els.attemptLog.querySelectorAll(".attempt-row").forEach((r) => r.remove());
     els.logEmpty.classList.remove("hidden");
     els.modalEndgame.classList.add("hidden");
@@ -343,51 +426,64 @@
     if (digit === "0") {
       window.soundFX.error();
       shakeSlots();
-      showToast("Vault cipher uses digits 1–9 only (no zero)!");
+      setCompanion("Heads up — the secret code only uses digits 1 through 9!", "oops");
+      showToast("Only digits 1–9 are used (no zero).");
       return;
     }
-    if (state.currentGuess.includes(digit)) {
+
+    const dupIndex = state.slots.findIndex((val, i) => val === digit && i !== state.activeSlot);
+    if (dupIndex !== -1) {
       window.soundFX.error();
       shakeSlots();
-      showToast("All digits must be different!");
-      return;
-    }
-    if (state.currentGuess.length >= 4) {
+      setCompanion(`You already used ${digit} in slot ${dupIndex + 1} — every digit must be unique!`, "oops");
+      showToast("All 4 digits must be different!");
       return;
     }
 
-    const idx = state.currentGuess.length;
-    state.currentGuess.push(digit);
-    window.soundFX.keyTap(idx);
-    renderSlots(idx);
+    const placedAt = state.activeSlot;
+    state.slots[placedAt] = digit;
+    window.soundFX.keyTap(placedAt);
+
+    if (!isGuessComplete()) {
+      state.activeSlot = findNextOpenSlot(placedAt);
+    }
+    renderSlots(placedAt);
   }
 
-  function removeLastDigit() {
+  function handleBackspace() {
     if (state.locked || state.view !== "game") return;
-    if (state.currentGuess.length === 0) return;
-    state.currentGuess.pop();
+    if (state.slots[state.activeSlot] !== "") {
+      state.slots[state.activeSlot] = "";
+    } else if (state.activeSlot > 0) {
+      state.activeSlot -= 1;
+      state.slots[state.activeSlot] = "";
+    } else {
+      return;
+    }
     window.soundFX.backspace();
     renderSlots();
   }
 
   function clearDigits() {
     if (state.locked || state.view !== "game") return;
-    if (state.currentGuess.length === 0) return;
-    state.currentGuess = [];
+    if (state.slots.every((d) => d === "")) return;
+    state.slots = ["", "", "", ""];
+    state.activeSlot = 0;
     window.soundFX.backspace();
     renderSlots();
   }
 
   function submitGuess() {
     if (state.locked || state.view !== "game") return;
-    if (state.currentGuess.length !== 4) {
+    if (!isGuessComplete()) {
       window.soundFX.error();
       shakeSlots();
+      setCompanion("Fill in all 4 slots first before checking!", "oops");
       showToast("Enter exactly 4 digits!");
       return;
     }
 
-    const guess = state.currentGuess.join("");
+    const guess = state.slots.join("");
     if (new Set(guess).size !== 4) {
       window.soundFX.error();
       shakeSlots();
@@ -411,29 +507,32 @@
       appendAttemptRow(entry, state.attempts.length, isWin);
 
       if (isWin) {
+        setCompanion("BOOM! Every digit locked in! Great deduction!", "happy");
         finishGame(true);
         return;
       }
 
-      // Check 7-shot failure condition
       if (state.mode === "master" && state.attempts.length >= 7) {
-        finishGame(false, "Vault sealed! Out of 7 attempts.");
+        finishGame(false, "Out of tries! That 7th attempt just missed.");
         return;
       }
 
-      // Dynamic encouraging status banner
-      if (correctPositions >= 3) {
-        els.bannerText.textContent = "🔥 So close! 3 positions locked in!";
+      // Warm, human companion reactions
+      if (correctPositions === 3) {
+        setCompanion("Whoa, 3 exact spots! You're basically knocking on the door!", "close");
       } else if (correctDigits === 4) {
-        els.bannerText.textContent = "💡 You found all 4 digits — now unscramble their order!";
+        setCompanion("You've got ALL 4 digits! Now just rearrange their order!", "close");
       } else if (correctDigits === 0) {
-        els.bannerText.textContent = "❄️ Zero hits — cross those 4 digits out below!";
+        setCompanion("Zero hits! Actually super helpful — cross those 4 digits out below.", "curious");
+      } else if (correctPositions >= 2) {
+        setCompanion(`Nice! ${correctDigits} right digit(s) and ${correctPositions} locked in place.`, "happy");
       } else {
-        els.bannerText.textContent = `Signal received: ${correctDigits} digit(s), ${correctPositions} position(s).`;
+        setCompanion(`Clue logged: ${correctDigits} right digit(s), ${correctPositions} exact spot(s). Keep going!`, "curious");
       }
 
       state.locked = false;
-      state.currentGuess = [];
+      state.slots = ["", "", "", ""];
+      state.activeSlot = 0;
       renderAttemptHeader();
       renderSlots();
     }, 340);
@@ -463,13 +562,12 @@
     updateHudStats();
     renderAttemptHeader();
 
-    // Populate endgame modal
-    els.endgameBadge.textContent = won ? "VAULT BREACHED" : "MISSION FAILED";
+    els.endgameBadge.textContent = won ? "HURRAY!" : "SO CLOSE";
     els.endgameBadge.classList.toggle("loss", !won);
-    els.endgameTitle.textContent = won ? "Hurray! Code Cracked!" : "Vault Lockdown";
+    els.endgameTitle.textContent = won ? "You cracked the code!" : "Better luck next round";
     els.endgameSub.textContent = won
       ? `The number is correct — total attempts took: ${totalAttempts}`
-      : (customReason || "Thanks for playing! Ready for another run?");
+      : (customReason || `The secret code was ${state.secret}. Fancy another shot?`);
 
     els.revealedCode.innerHTML = state.secret
       .split("")
@@ -478,7 +576,7 @@
 
     els.endAttempts.textContent = String(totalAttempts);
     els.endTime.textContent = formatTime(state.elapsedSeconds);
-    els.endRank.textContent = won ? getAgentRank(totalAttempts) : "Busted";
+    els.endRank.textContent = won ? getAgentRank(totalAttempts) : "Unlucky";
 
     els.modalEndgame.classList.remove("hidden");
   }
@@ -492,13 +590,12 @@
       })
       .join("\n");
 
-    const header = `🔐 CODE HUNTER (${state.mode.toUpperCase()}) — ${state.attempts.length} attempts (${formatTime(state.elapsedSeconds)})`;
-    const text = `${header}\n${rows}`;
+    const text = `Code Hunter (${MODE_META[state.mode].label}) — ${state.attempts.length} tries (${formatTime(state.elapsedSeconds)})\n${rows}`;
 
     const markCopied = () => {
-      els.btnShare.textContent = "✅ Copied to Clipboard!";
+      els.btnShare.textContent = "Copied to Clipboard!";
       setTimeout(() => {
-        els.btnShare.textContent = "📋 Copy Signal Card";
+        els.btnShare.textContent = "Copy Shareable Card";
       }, 2000);
     };
 
@@ -520,53 +617,62 @@
   }
 
   // =========================================================================
-  // 6. Event Bindings
+  // 6. Event Listeners
   // =========================================================================
 
-  els.modeCards.forEach((card) => {
-    card.addEventListener("click", () => {
-      els.modeCards.forEach((c) => c.classList.remove("active"));
-      card.classList.add("active");
-      state.mode = card.dataset.mode;
+  els.btnTheme.addEventListener("click", () => {
+    applyTheme(state.theme === "dark" ? "light" : "dark");
+    window.soundFX.keyTap(2);
+  });
+
+  els.modeButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      selectMode(btn.dataset.mode);
       window.soundFX.keyTap(1);
+    });
+  });
+
+  els.slotButtons.forEach((slotEl) => {
+    slotEl.addEventListener("click", () => {
+      if (state.locked) return;
+      state.activeSlot = Number(slotEl.dataset.index);
+      window.soundFX.keyTap(0);
+      renderSlots();
     });
   });
 
   els.btnStartGame.addEventListener("click", startNewMission);
   els.btnPlayAgain.addEventListener("click", startNewMission);
   els.btnNewCode.addEventListener("click", startNewMission);
-
   els.btnBackLobby.addEventListener("click", () => switchView("lobby"));
+  els.brandHome.addEventListener("click", () => switchView("lobby"));
+
   els.btnGiveUp.addEventListener("click", () => {
     if (!state.locked && state.attempts.length > 0) {
-      finishGame(false, `Aborted! The secret code was ${state.secret}.`);
+      finishGame(false, `Revealed! The secret code was ${state.secret}.`);
     } else {
       switchView("lobby");
     }
   });
-  els.brandHome.addEventListener("click", () => switchView("lobby"));
 
   els.keypadButtons.forEach((btn) => {
     btn.addEventListener("click", () => inputDigit(btn.dataset.digit));
   });
 
-  els.btnBackspace.addEventListener("click", removeLastDigit);
+  els.btnBackspace.addEventListener("click", handleBackspace);
   els.btnClear.addEventListener("click", clearDigits);
   els.btnSubmit.addEventListener("click", submitGuess);
   els.btnShare.addEventListener("click", copySignalCard);
 
-  // Detective Notes Cycle: neutral -> out -> maybe -> locked -> neutral
   const noteCycle = ["neutral", "out", "maybe", "locked"];
   els.noteChips.forEach((chip) => {
     chip.addEventListener("click", () => {
       const current = chip.dataset.state || "neutral";
-      const next = noteCycle[(noteCycle.indexOf(current) + 1) % noteCycle.length];
-      chip.dataset.state = next;
+      chip.dataset.state = noteCycle[(noteCycle.indexOf(current) + 1) % noteCycle.length];
       window.soundFX.keyTap(0);
     });
   });
 
-  // Modals
   const openModal = (m) => m.classList.remove("hidden");
   const closeModal = (m) => m.classList.add("hidden");
 
@@ -594,11 +700,10 @@
     updateSoundIcons();
   });
 
-  // Keyboard Support
+  // Keyboard Navigation & Shortcuts
   document.addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
 
-    // Close open overlays on Escape
     if (!els.modalRules.classList.contains("hidden")) {
       if (e.key === "Escape") closeModal(els.modalRules);
       return;
@@ -608,7 +713,6 @@
       return;
     }
 
-    // Lobby / Endgame quick-command shortcuts (homage to CodeHunter.py '1' and '2')
     if (!els.modalEndgame.classList.contains("hidden")) {
       if (e.key === "1" || e.key === "Enter") startNewMission();
       if (e.key === "2" || e.key === "Escape") switchView("lobby");
@@ -623,19 +727,25 @@
       return;
     }
 
-    // Active Game Input
     if (e.key >= "0" && e.key <= "9") {
       e.preventDefault();
-      // Briefly animate pressed keypad button
       const btn = els.keypadButtons.find((b) => b.dataset.digit === e.key);
       if (btn) {
         btn.classList.add("pressed");
         setTimeout(() => btn.classList.remove("pressed"), 110);
       }
       inputDigit(e.key);
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      state.activeSlot = (state.activeSlot + 3) % 4;
+      renderSlots();
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      state.activeSlot = (state.activeSlot + 1) % 4;
+      renderSlots();
     } else if (e.key === "Backspace") {
       e.preventDefault();
-      removeLastDigit();
+      handleBackspace();
     } else if (e.key === "Escape") {
       e.preventDefault();
       clearDigits();
@@ -646,7 +756,7 @@
   });
 
   // =========================================================================
-  // 7. Ambient Cipher Matrix & Victory Confetti Canvases
+  // 7. Gentle Ambient Canvas & Confetti Celebration
   // =========================================================================
 
   const bgCanvas = document.getElementById("bg-canvas");
@@ -664,42 +774,43 @@
   }
 
   function initParticles() {
-    const count = Math.min(45, Math.floor(window.innerWidth / 28));
+    const count = Math.min(28, Math.floor(window.innerWidth / 44));
     particles = Array.from({ length: count }, () => ({
       x: Math.random() * bgCanvas.width,
       y: Math.random() * bgCanvas.height,
-      vx: (Math.random() - 0.5) * 0.35,
-      vy: (Math.random() - 0.5) * 0.35,
+      vx: (Math.random() - 0.5) * 0.24,
+      vy: (Math.random() - 0.5) * 0.24,
       char: String(Math.floor(Math.random() * 9) + 1),
-      alpha: 0.08 + Math.random() * 0.16,
-      size: 11 + Math.random() * 6,
+      alpha: 0.05 + Math.random() * 0.09,
+      size: 12 + Math.random() * 5,
     }));
   }
 
   function launchConfetti() {
-    const colors = ["#22d3ee", "#10b981", "#8b5cf6", "#f59e0b", "#f43f5e", "#ffffff"];
+    const colors = ["#38bdf8", "#34d399", "#fbbf24", "#fb7185", "#a78bfa", "#ffffff"];
     const cx = fxCanvas.width / 2;
     const cy = fxCanvas.height / 2;
-    for (let i = 0; i < 120; i++) {
+    for (let i = 0; i < 110; i++) {
       const angle = Math.random() * Math.PI * 2;
-      const speed = 4 + Math.random() * 10;
+      const speed = 4 + Math.random() * 9.5;
       confetti.push({
         x: cx,
         y: cy,
         vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 3,
+        vy: Math.sin(angle) * speed - 3.2,
         size: 5 + Math.random() * 6,
         color: colors[i % colors.length],
         rot: Math.random() * Math.PI,
-        vRot: (Math.random() - 0.5) * 0.25,
+        vRot: (Math.random() - 0.5) * 0.24,
         life: 1,
       });
     }
   }
 
   function animateLoop() {
-    // Background particles
     bgCtx.clearRect(0, 0, bgCanvas.width, bgCanvas.height);
+    const inkColor = state.theme === "light" ? "2, 132, 199" : "56, 189, 248";
+
     for (let i = 0; i < particles.length; i++) {
       const p = particles[i];
       p.x += p.vx;
@@ -710,28 +821,26 @@
       if (p.y < -20) p.y = bgCanvas.height + 20;
       if (p.y > bgCanvas.height + 20) p.y = -20;
 
-      // Subtle mouse repulsion
       const dx = p.x - pointer.x;
       const dy = p.y - pointer.y;
       const dist = Math.hypot(dx, dy);
-      if (dist < 120 && dist > 1) {
-        p.x += (dx / dist) * 0.6;
-        p.y += (dy / dist) * 0.6;
+      if (dist < 110 && dist > 1) {
+        p.x += (dx / dist) * 0.45;
+        p.y += (dy / dist) * 0.45;
       }
 
       bgCtx.font = `700 ${p.size}px "JetBrains Mono", monospace`;
-      bgCtx.fillStyle = `rgba(34, 211, 238, ${p.alpha})`;
+      bgCtx.fillStyle = `rgba(${inkColor}, ${p.alpha})`;
       bgCtx.fillText(p.char, p.x, p.y);
     }
 
-    // Confetti burst
     if (confetti.length > 0) {
       fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
       for (let i = confetti.length - 1; i >= 0; i--) {
         const c = confetti[i];
         c.x += c.vx;
         c.y += c.vy;
-        c.vy += 0.22; // gravity
+        c.vy += 0.22;
         c.vx *= 0.99;
         c.rot += c.vRot;
         c.life -= 0.012;
@@ -767,6 +876,8 @@
   });
 
   // Boot
+  applyTheme(state.theme);
+  selectMode(state.mode);
   resizeCanvases();
   initParticles();
   animateLoop();
