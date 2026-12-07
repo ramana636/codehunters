@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Code Hunter — A Tactile Number Deduction Game</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;1,9..144,500&family=JetBrains+Mono:wght@500;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Subtle ambient grain & particle backdrop -->
+  <canvas id="bg-canvas" aria-hidden="true"></canvas>
+  <canvas id="fx-canvas" aria-hidden="true"></canvas>
+  <div class="grain-overlay" aria-hidden="true"></div>
+
+  <!-- Top Navigation Bar -->
+  <header class="topbar">
+    <button class="brand" id="brand-home" type="button" title="Back to Home">
+      <span class="brand-mark" aria-hidden="true">
+        <span class="brand-dial"></span>
+      </span>
+      <span class="brand-copy">
+        <span class="brand-name">Code Hunter</span>
+        <span class="brand-tag">Crafted from <code>CodeHunter.py</code></span>
+      </span>
+    </button>
+
+    <div class="topbar-actions">
+      <div class="hud-chips">
+        <div class="hud-chip" title="Current Win Streak">
+          <span class="chip-dot chip-dot-amber"></span>
+          <span class="chip-label">Streak</span>
+          <strong class="chip-value" id="hud-streak">0</strong>
+        </div>
+        <div class="hud-chip" title="Fewest Attempts">
+          <span class="chip-dot chip-dot-mint"></span>
+          <span class="chip-label">Best</span>
+          <strong class="chip-value" id="hud-best">--</strong>
+        </div>
+      </div>
+
+      <div class="icon-group">
+        <button class="icon-btn" id="btn-theme" type="button" aria-label="Switch Light or Dark Theme" title="Toggle Theme">
+          <svg id="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg id="icon-moon" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+
+        <button class="icon-btn" id="btn-rules" type="button" aria-label="How to Play" title="How to Play">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <circle cx="12" cy="12" r="10"></circle>
+            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+            <line x1="12" y1="17" x2="12.01" y2="17"></line>
+          </svg>
+        </button>
+
+        <button class="icon-btn" id="btn-stats" type="button" aria-label="Your Stats" title="Player Stats">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M18 20V10"></path>
+            <path d="M12 20V4"></path>
+            <path d="M6 20v-6"></path>
+          </svg>
+        </button>
+
+        <button class="icon-btn" id="btn-sound" type="button" aria-label="Toggle Sound" title="Sound Effects">
+          <svg id="icon-sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          </svg>
+          <svg id="icon-sound-off" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <line x1="23" y1="9" x2="17" y2="15"></line>
+            <line x1="17" y1="9" x2="23" y2="15"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="stage">
+    <!-- VIEW 1: WARM & INVITING LOBBY -->
+    <section id="view-lobby" class="view is-visible" aria-label="Welcome Lobby">
+      <div class="lobby-shell card-surface">
+        <div class="lobby-top">
+          <!-- Friendly Animated Safe Companion -->
+          <div class="buddy-wrap" aria-hidden="true">
+            <svg class="buddy-svg" viewBox="0 0 120 120">
+              <defs>
+                <linearGradient id="buddyGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#38bdf8" />
+                  <stop offset="100%" stop-color="#34d399" />
+                </linearGradient>
+              </defs>
+              <rect x="16" y="20" width="88" height="84" rx="24" class="buddy-body" />
+              <rect x="24" y="28" width="72" height="68" rx="18" class="buddy-face" />
+              <!-- Antenna / Lock handle -->
+              <path d="M44 20 V12 A16 16 0 0 1 76 12 V20" fill="none" stroke="url(#buddyGrad)" stroke-width="6" stroke-linecap="round" />
+              <!-- Eyes -->
+              <circle cx="46" cy="56" r="5.5" class="buddy-eye" />
+              <circle cx="74" cy="56" r="5.5" class="buddy-eye" />
+              <!-- Friendly smile -->
+              <path d="M49 72 Q60 81 71 72" fill="none" stroke="url(#buddyGrad)" stroke-width="4" stroke-linecap="round" />
+              <!-- Cheeks -->
+              <circle cx="37" cy="65" r="4" class="buddy-cheek" />
+              <circle cx="83" cy="65" r="4" class="buddy-cheek" />
+            </svg>
+          </div>
+
+          <div class="eyebrow-pill">
+            <span class="live-dot"></span>
+            4 UNIQUE DIGITS · 1 THROUGH 9
+          </div>
+
+          <h1 class="hero-title">
+            Outsmart the <span class="serif-accent">secret</span> 4-digit code.
+          </h1>
+          <p class="hero-subtitle">
+            Every round hides four distinct digits between <strong>1 and 9</strong>.
+            Take a guess, read the clues, and crack the combination before your rival does!
+          </p>
+        </div>
+
+        <!-- Segmented Sliding Mode Picker -->
+        <div class="mode-section">
+          <div class="segmented-control" id="mode-segmented" role="radiogroup" aria-label="Game Mode">
+            <div class="segmented-slider" id="mode-slider"></div>
+            <button class="seg-btn active" data-mode="classic" type="button" role="radio" aria-checked="true">
+              <span class="seg-title">Classic</span>
+              <span class="seg-sub">Pure &amp; Relaxed</span>
+            </button>
+            <button class="seg-btn" data-mode="blitz" type="button" role="radio" aria-checked="false">
+              <span class="seg-title">90s Sprint</span>
+              <span class="seg-sub">Beat the Clock</span>
+            </button>
+            <button class="seg-btn" data-mode="master" type="button" role="radio" aria-checked="false">
+              <span class="seg-title">7-Shot Heist</span>
+              <span class="seg-sub">Limited Tries</span>
+            </button>
+          </div>
+          <p class="mode-description" id="mode-description">
+            The faithful <code>CodeHunter.py</code> experience — take your time and deduce at your own pace.
+          </p>
+        </div>
+
+        <div class="lobby-cta">
+          <button id="btn-start-game" class="btn-primary btn-lg" type="button">
+            <span>Start Playing</span>
+            <kbd class="btn-kbd">1</kbd>
+          </button>
+          <button id="btn-lobby-rules" class="btn-soft" type="button">
+            Quick Rules
+          </button>
+        </div>
+
+        <p class="lobby-footnote">
+          Tip: You can type straight on your keyboard (<code>1–9</code>, <code>Enter</code>, <code>Backspace</code>) or tap the pads.
+        </p>
+      </div>
+    </section>
+
+    <!-- VIEW 2: TACTILE GAMEPLAY STUDIO -->
+    <section id="view-game" class="view hidden" aria-label="Code Hunter Board">
+      <div class="board-layout">
+        <!-- Left: Input Deck & Companion -->
+        <div class="deck-card card-surface">
+          <div class="deck-header">
+            <span class="mode-badge" id="active-mode-pill">Classic</span>
+            <div class="metrics-strip">
+              <div class="metric-pill">
+                <span class="m-lbl">Try</span>
+                <strong class="m-val" id="game-attempt-count">1</strong>
+                <span class="m-cap hidden" id="game-attempt-cap">/7</span>
+              </div>
+              <div class="metric-pill">
+                <span class="m-lbl">Time</span>
+                <strong class="m-val" id="game-timer">00:00</strong>
+              </div>
+            </div>
+          </div>
+
+          <!-- Reactive Companion Speech Bubble -->
+          <div class="companion-bar" id="companion-bar" data-mood="curious">
+            <div class="mini-buddy" aria-hidden="true">
+              <svg viewBox="0 0 64 64" class="mini-buddy-svg">
+                <rect x="8" y="10" width="48" height="46" rx="14" class="buddy-body" />
+                <rect x="13" y="15" width="38" height="36" rx="10" class="buddy-face" />
+                <circle cx="25" cy="30" r="3.2" class="buddy-eye buddy-eye-l" />
+                <circle cx="39" cy="30" r="3.2" class="buddy-eye buddy-eye-r" />
+                <path d="M25 40 Q32 45 39 40" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" class="buddy-mouth" />
+              </svg>
+            </div>
+            <p class="companion-text" id="banner-text">
+              Pick 4 unique digits between 1 and 9 — let's see what we find!
+            </p>
+          </div>
+
+          <!-- Interactive 4-Slot Digit Tumblers (Click any slot to edit!) -->
+          <div class="slots-wrap">
+            <div class="cipher-slots" id="cipher-slots" aria-label="4-digit guess slots">
+              <button class="slot active" data-index="0" type="button" aria-label="Digit 1">
+                <span class="slot-index">1</span>
+                <span class="slot-char"></span>
+                <span class="slot-underline"></span>
+              </button>
+              <button class="slot" data-index="1" type="button" aria-label="Digit 2">
+                <span class="slot-index">2</span>
+                <span class="slot-char"></span>
+                <span class="slot-underline"></span>
+              </button>
+              <button class="slot" data-index="2" type="button" aria-label="Digit 3">
+                <span class="slot-index">3</span>
+                <span class="slot-char"></span>
+                <span class="slot-underline"></span>
+              </button>
+              <button class="slot" data-index="3" type="button" aria-label="Digit 4">
+                <span class="slot-index">4</span>
+                <span class="slot-char"></span>
+                <span class="slot-underline"></span>
+              </button>
+            </div>
+
+            <div class="toast-slot">
+              <div id="game-toast" class="game-toast" role="status" aria-live="polite"></div>
+            </div>
+          </div>
+
+          <!-- Tactile Mechanical Keypad -->
+          <div class="keypad" id="keypad" aria-label="Number Pad">
+            <button class="key-btn" data-digit="1" type="button"><span>1</span></button>
+            <button class="key-btn" data-digit="2" type="button"><span>2</span></button>
+            <button class="key-btn" data-digit="3" type="button"><span>3</span></button>
+            <button class="key-btn" data-digit="4" type="button"><span>4</span></button>
+            <button class="key-btn" data-digit="5" type="button"><span>5</span></button>
+            <button class="key-btn" data-digit="6" type="button"><span>6</span></button>
+            <button class="key-btn" data-digit="7" type="button"><span>7</span></button>
+            <button class="key-btn" data-digit="8" type="button"><span>8</span></button>
+            <button class="key-btn" data-digit="9" type="button"><span>9</span></button>
+          </div>
+
+          <!-- Action Row -->
+          <div class="action-row">
+            <button id="btn-clear" class="btn-soft" type="button" title="Clear all (Esc)">Clear</button>
+            <button id="btn-backspace" class="btn-soft" type="button" title="Erase (Backspace)">⌫ Undo</button>
+            <button id="btn-submit" class="btn-primary" type="button" disabled>
+              <span>Check Guess</span>
+              <kbd class="btn-kbd">↵</kbd>
+            </button>
+          </div>
+
+          <!-- Detective Scratchpad -->
+          <div class="notes-box">
+            <div class="notes-header">
+              <span>Scratchpad</span>
+              <span class="notes-legend">Tap to mark: Out · Maybe · Confirmed</span>
+            </div>
+            <div class="scratch-digits" id="scratchpad">
+              <button class="note-chip" data-note="1" data-state="neutral" type="button">1</button>
+              <button class="note-chip" data-note="2" data-state="neutral" type="button">2</button>
+              <button class="note-chip" data-note="3" data-state="neutral" type="button">3</button>
+              <button class="note-chip" data-note="4" data-state="neutral" type="button">4</button>
+              <button class="note-chip" data-note="5" data-state="neutral" type="button">5</button>
+              <button class="note-chip" data-note="6" data-state="neutral" type="button">6</button>
+              <button class="note-chip" data-note="7" data-state="neutral" type="button">7</button>
+              <button class="note-chip" data-note="8" data-state="neutral" type="button">8</button>
+              <button class="note-chip" data-note="9" data-state="neutral" type="button">9</button>
+            </div>
+          </div>
+
+          <div class="deck-footer">
+            <button id="btn-give-up" class="link-btn link-danger" type="button">Reveal &amp; Quit</button>
+            <button id="btn-new-code" class="link-btn" type="button">↻ Fresh Secret</button>
+          </div>
+        </div>
+
+        <!-- Right: Friendly Attempt Notebook -->
+        <div class="notebook-card card-surface">
+          <div class="notebook-header">
+            <div>
+              <h2 class="notebook-title">Clue Notebook</h2>
+              <p class="notebook-sub">Click any past guess to copy it into your slots</p>
+            </div>
+            <div class="clue-legend">
+              <span class="legend-tag legend-blue"><i></i> Right Digit</span>
+              <span class="legend-tag legend-mint"><i></i> Exact Spot</span>
+            </div>
+          </div>
+
+          <div class="log-list" id="attempt-log">
+            <div class="log-empty" id="log-empty">
+              <div class="empty-illustration" aria-hidden="true">
+                <span>?</span><span>?</span><span>?</span><span>?</span>
+              </div>
+              <h3>No clues yet</h3>
+              <p>Make your first 4-digit guess on the left. We'll track every clue right here so you can narrow down the secret.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MODAL: ENDGAME CELEBRATION -->
+    <div id="modal-endgame" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="endgame-title">
+      <div class="modal-card card-surface endgame-card">
+        <div class="endgame-badge" id="endgame-badge">HURRAY!</div>
+        <h2 class="endgame-title" id="endgame-title">You cracked it!</h2>
+        <p class="endgame-sub" id="endgame-sub">Total attempts took: 4</p>
+
+        <div class="revealed-code" id="revealed-code">
+          <span>4</span><span>8</span><span>2</span><span>7</span>
+        </div>
+
+        <div class="endgame-metrics">
+          <div class="metric-box">
+            <strong class="metric-val" id="end-attempts">4</strong>
+            <span class="metric-lbl">Attempts</span>
+          </div>
+          <div class="metric-box">
+            <strong class="metric-val" id="end-time">00:28</strong>
+            <span class="metric-lbl">Time</span>
+          </div>
+          <div class="metric-box">
+            <strong class="metric-val" id="end-rank">Master</strong>
+            <span class="metric-lbl">Title</span>
+          </div>
+        </div>
+
+        <div class="endgame-actions">
+          <button id="btn-play-again" class="btn-primary" type="button">
+            <span>Play Again</span>
+            <kbd class="btn-kbd">1</kbd>
+          </button>
+          <button id="btn-share" class="btn-soft" type="button">
+            Copy Shareable Card
+          </button>
+          <button id="btn-back-lobby" class="btn-ghost" type="button">
+            Back to Menu <kbd class="btn-kbd-dark">2</kbd>
+          </button>
+        </div>
+
+        <p class="python-signoff">“thanks for playing dude, hope the game is fun” — <code>CodeHunter.py</code></p>
+      </div>
+    </div>
+
+    <!-- MODAL: HOW TO PLAY -->
+    <div id="modal-rules" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="rules-title">
+      <div class="modal-card card-surface rules-card">
+        <button class="modal-close" id="close-rules" type="button" aria-label="Close">✕</button>
+        <h2 id="rules-title">How Code Hunter Works</h2>
+        <p class="modal-lead">A friendly guide to the rules from <code>CodeHunter.py</code>.</p>
+
+        <div class="rules-list">
+          <div class="rule-item">
+            <span class="rule-badge">1</span>
+            <div>
+              <strong>Four Unique Digits (1–9)</strong>
+              <p>The secret code picks 4 different digits from <code>1</code> to <code>9</code> — never zero, and no repeats.</p>
+            </div>
+          </div>
+          <div class="rule-item">
+            <span class="rule-badge">2</span>
+            <div>
+              <strong>Read Your Two Clues</strong>
+              <p>
+                <span class="hl-blue">Right Digit</span> counts how many of your digits appear anywhere in the secret.<br />
+                <span class="hl-mint">Exact Spot</span> counts how many of those are already in the exact right position.
+              </p>
+            </div>
+          </div>
+          <div class="rule-item">
+            <span class="rule-badge">3</span>
+            <div>
+              <strong>Quick Example</strong>
+              <p>Secret is <code>4827</code> and you guess <code>4291</code> → you get <strong>2 Right Digits</strong> (4 &amp; 2) and <strong>1 Exact Spot</strong> (4 is in slot 1).</p>
+            </div>
+          </div>
+          <div class="rule-item">
+            <span class="rule-badge">4</span>
+            <div>
+              <strong>Handy Shortcuts</strong>
+              <p>Click any slot to edit it directly, click any past guess to clone it, or use the <strong>Scratchpad</strong> to cross out digits you've ruled out.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: PLAYER STATS -->
+    <div id="modal-stats" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="stats-title">
+      <div class="modal-card card-surface stats-card">
+        <button class="modal-close" id="close-stats" type="button" aria-label="Close">✕</button>
+        <h2 id="stats-title">Your Scorecard</h2>
+        <p class="modal-lead">Saved locally in your browser.</p>
+
+        <div class="stats-grid">
+          <div class="metric-box">
+            <strong class="metric-val" id="stat-played">0</strong>
+            <span class="metric-lbl">Games Played</span>
+          </div>
+          <div class="metric-box">
+            <strong class="metric-val" id="stat-winrate">0%</strong>
+            <span class="metric-lbl">Win Rate</span>
+          </div>
+          <div class="metric-box">
+            <strong class="metric-val" id="stat-streak">0</strong>
+            <span class="metric-lbl">Current Streak</span>
+          </div>
+          <div class="metric-box">
+            <strong class="metric-val" id="stat-best">--</strong>
+            <span class="metric-lbl">Best Attempts</span>
+          </div>
+        </div>
+
+        <button id="btn-reset-stats" class="link-btn link-danger" type="button">Reset My Stats</button>
+      </div>
+    </div>
+  </main>
+
+  <script src="audio.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
