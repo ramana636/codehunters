@@ -43,7 +43,6 @@
   // =========================================================================
 
   const STATS_KEY = "codehunter_stats_v1";
-  const THEME_KEY = "codehunter_theme_v1";
 
   const MODE_META = {
     classic: {
@@ -79,7 +78,6 @@
     view: "lobby",
     transitioning: false,
     mode: "classic",
-    theme: localStorage.getItem(THEME_KEY) || "dark",
     secret: "",
     slots: ["", "", "", ""],
     activeSlot: 0,
@@ -104,9 +102,6 @@
     brandHome: $("#brand-home"),
     hudStreak: $("#hud-streak"),
     hudBest: $("#hud-best"),
-    btnTheme: $("#btn-theme"),
-    iconSun: $("#icon-sun"),
-    iconMoon: $("#icon-moon"),
     btnSound: $("#btn-sound"),
     iconSoundOn: $("#icon-sound-on"),
     iconSoundOff: $("#icon-sound-off"),
@@ -121,6 +116,12 @@
     attemptCount: $("#game-attempt-count"),
     attemptCap: $("#game-attempt-cap"),
     gameTimer: $("#game-timer"),
+    mobAttemptCount: $("#mob-attempt-count"),
+    mobAttemptCap: $("#mob-attempt-cap"),
+    mobTimer: $("#mob-timer"),
+    mobNewCode: $("#mob-new-code"),
+    mobRules: $("#mob-rules"),
+    mobGiveUp: $("#mob-give-up"),
     companionBar: $("#companion-bar"),
     bannerText: $("#banner-text"),
     cipherSlots: $("#cipher-slots"),
@@ -158,17 +159,8 @@
   };
 
   // =========================================================================
-  // 4. Theme, Companion & Rendering Helpers
+  // 4. Companion & Rendering Helpers
   // =========================================================================
-
-  function applyTheme(theme) {
-    state.theme = theme;
-    document.documentElement.setAttribute("data-theme", theme);
-    localStorage.setItem(THEME_KEY, theme);
-    const isLight = theme === "light";
-    els.iconSun.classList.toggle("hidden", !isLight);
-    els.iconMoon.classList.toggle("hidden", isLight);
-  }
 
   let toastTimer = null;
   function showToast(msg, type = "error") {
@@ -264,18 +256,29 @@
 
   function renderTimer() {
     if (state.mode === "blitz") {
-      els.gameTimer.textContent = formatTime(state.blitzRemaining);
-      els.gameTimer.classList.toggle("urgent", state.blitzRemaining <= 15);
+      const formatted = formatTime(state.blitzRemaining);
+      const isUrgent = state.blitzRemaining <= 15;
+      els.gameTimer.textContent = formatted;
+      els.gameTimer.classList.toggle("urgent", isUrgent);
+      els.mobTimer.textContent = formatted;
+      els.mobTimer.classList.toggle("urgent", isUrgent);
     } else {
-      els.gameTimer.textContent = formatTime(state.elapsedSeconds);
+      const formatted = formatTime(state.elapsedSeconds);
+      els.gameTimer.textContent = formatted;
       els.gameTimer.classList.remove("urgent");
+      els.mobTimer.textContent = formatted;
+      els.mobTimer.classList.remove("urgent");
     }
   }
 
   function renderAttemptHeader() {
     const nextNum = state.attempts.length + 1;
-    els.attemptCount.textContent = String(state.locked ? state.attempts.length : nextNum);
-    els.attemptCap.classList.toggle("hidden", state.mode !== "master");
+    const countText = String(state.locked ? state.attempts.length : nextNum);
+    const isMaster = state.mode === "master";
+    els.attemptCount.textContent = countText;
+    els.attemptCap.classList.toggle("hidden", !isMaster);
+    els.mobAttemptCount.textContent = countText;
+    els.mobAttemptCap.classList.toggle("hidden", !isMaster);
   }
 
   function makePips(count, colorClass) {
@@ -368,6 +371,7 @@
     if (state.view === target || state.transitioning) return;
     state.transitioning = true;
 
+    document.body.classList.toggle("in-game", target === "game");
     els.modalRules.classList.add("hidden");
     els.modalStats.classList.add("hidden");
     if (target === "lobby") {
@@ -620,11 +624,6 @@
   // 6. Event Listeners
   // =========================================================================
 
-  els.btnTheme.addEventListener("click", () => {
-    applyTheme(state.theme === "dark" ? "light" : "dark");
-    window.soundFX.keyTap(2);
-  });
-
   els.modeButtons.forEach((btn) => {
     btn.addEventListener("click", () => {
       selectMode(btn.dataset.mode);
@@ -644,16 +643,19 @@
   els.btnStartGame.addEventListener("click", startNewMission);
   els.btnPlayAgain.addEventListener("click", startNewMission);
   els.btnNewCode.addEventListener("click", startNewMission);
+  els.mobNewCode.addEventListener("click", startNewMission);
   els.btnBackLobby.addEventListener("click", () => switchView("lobby"));
   els.brandHome.addEventListener("click", () => switchView("lobby"));
 
-  els.btnGiveUp.addEventListener("click", () => {
+  const handleGiveUp = () => {
     if (!state.locked && state.attempts.length > 0) {
       finishGame(false, `Revealed! The secret code was ${state.secret}.`);
     } else {
       switchView("lobby");
     }
-  });
+  };
+  els.btnGiveUp.addEventListener("click", handleGiveUp);
+  els.mobGiveUp.addEventListener("click", handleGiveUp);
 
   els.keypadButtons.forEach((btn) => {
     btn.addEventListener("click", () => inputDigit(btn.dataset.digit));
@@ -678,6 +680,7 @@
 
   els.btnRules.addEventListener("click", () => openModal(els.modalRules));
   els.btnLobbyRules.addEventListener("click", () => openModal(els.modalRules));
+  els.mobRules.addEventListener("click", () => openModal(els.modalRules));
   els.closeRules.addEventListener("click", () => closeModal(els.modalRules));
   els.modalRules.addEventListener("click", (e) => {
     if (e.target === els.modalRules) closeModal(els.modalRules);
@@ -809,7 +812,7 @@
 
   function animateLoop() {
     bgCtx.clearRect(0, 0, bgCanvas.width, bgCanvas.height);
-    const inkColor = state.theme === "light" ? "2, 132, 199" : "56, 189, 248";
+    const inkColor = "56, 189, 248";
 
     for (let i = 0; i < particles.length; i++) {
       const p = particles[i];
@@ -876,7 +879,6 @@
   });
 
   // Boot
-  applyTheme(state.theme);
   selectMode(state.mode);
   resizeCanvases();
   initParticles();

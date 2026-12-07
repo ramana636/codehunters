@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -42,16 +42,6 @@
       </div>
 
       <div class="icon-group">
-        <button class="icon-btn" id="btn-theme" type="button" aria-label="Switch Light or Dark Theme" title="Toggle Theme">
-          <svg id="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-            <circle cx="12" cy="12" r="4"></circle>
-            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
-          </svg>
-          <svg id="icon-moon" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-          </svg>
-        </button>
-
         <button class="icon-btn" id="btn-rules" type="button" aria-label="How to Play" title="How to Play">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
             <circle cx="12" cy="12" r="10"></circle>
@@ -248,7 +238,7 @@
             <button id="btn-clear" class="btn-soft" type="button" title="Clear all (Esc)">Clear</button>
             <button id="btn-backspace" class="btn-soft" type="button" title="Erase (Backspace)">⌫ Undo</button>
             <button id="btn-submit" class="btn-primary" type="button" disabled>
-              <span>Check Guess</span>
+              <span>Check</span>
               <kbd class="btn-kbd">↵</kbd>
             </button>
           </div>
@@ -278,16 +268,26 @@
           </div>
         </div>
 
-        <!-- Right: Friendly Attempt Notebook -->
+        <!-- Right (Top on Mobile): Friendly Attempt Notebook -->
         <div class="notebook-card card-surface">
           <div class="notebook-header">
-            <div>
-              <h2 class="notebook-title">Clue Notebook</h2>
-              <p class="notebook-sub">Click any past guess to copy it into your slots</p>
+            <div class="notebook-heading">
+              <h2 class="notebook-title">Clues</h2>
+              <p class="notebook-sub">Tap a past guess to reuse it</p>
             </div>
+
+            <!-- Mobile-only slim telemetry + quick actions -->
+            <div class="mobile-hud">
+              <span class="mobile-stat">Try <strong id="mob-attempt-count">1</strong><span class="m-cap hidden" id="mob-attempt-cap">/7</span></span>
+              <span class="mobile-stat" id="mob-timer">00:00</span>
+              <button class="mob-btn" id="mob-new-code" type="button" title="Fresh Secret" aria-label="Fresh Secret">↻</button>
+              <button class="mob-btn" id="mob-rules" type="button" title="How to Play" aria-label="How to Play">?</button>
+              <button class="mob-btn mob-btn-danger" id="mob-give-up" type="button" title="Reveal & Quit" aria-label="Quit">✕</button>
+            </div>
+
             <div class="clue-legend">
-              <span class="legend-tag legend-blue"><i></i> Right Digit</span>
-              <span class="legend-tag legend-mint"><i></i> Exact Spot</span>
+              <span class="legend-tag legend-blue"><i></i> Digit</span>
+              <span class="legend-tag legend-mint"><i></i> Spot</span>
             </div>
           </div>
 
